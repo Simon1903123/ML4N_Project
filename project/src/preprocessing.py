@@ -15,10 +15,119 @@ Uso:
 
 import pandas as pd
 import numpy as np
+from sklearn.compose import ColumnTransformer
+from sklearn.decomposition import PCA
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, Normalizer, OneHotEncoder, StandardScaler
 
 # Percorso del file CSV iniziale (sporco).
 PERCORSO_CSV = "ddos_dataset.csv"
+# -----------------------------------------------------------------------------
+# PIPELINE CONDIVISA (SECTION 2, 3, 4)
+# -----------------------------------------------------------------------------
+CLEAN_CSV = "data/ddos_pulito.csv"
+SERVICE_COLUMNS = ["Timestamp", "Source IP", "Destination IP"]
+CATEGORICAL_COLS = ["Protocol", "Destination Port"]
+BINARY_COLS = [
+    "Fwd PSH Flags", "ACK Flag Count", "URG Flag Count", "CWE Flag Count",
+    "SimillarHTTP", "Inbound",
+    "Init_Win_bytes_forward_missing", "Init_Win_bytes_backward_missing",
+]
 
+# Colonne in cui il valore -1 è legittimo e non va considerato un errore.
+# Indica che la finestra TCP non è disponibile, cosa normale per il traffico
+# UDP (molto frequente negli attacchi DDoS). Il controllo finale sui valori
+# negativi salta queste colonne.
+COLONNE_CON_MENO_UNO_VALIDO = ["Init_Win_bytes_forward", "Init_Win_bytes_backward"]
+
+def load_clean(percorso=CLEAN_CSV):
+    """Carica ddos_pulito.csv separando feature (X), target (y) e colonne di servizio."""
+    df = pd.read_csv(percorso)
+    service = df[SERVICE_COLUMNS].copy()
+    y = df["label"].copy()
+    X = df.drop(columns=SERVICE_COLUMNS + ["label"])
+    return X, y, service
+
+
+def port_range(port):
+    """Converte un array di porte nella corrispondente fascia IANA."""
+    return np.select(
+        [port < 1024, port < 49152],
+        ["well_known", "registered"],
+        default="dynamic",
+    )
+
+
+def prepare_features(X):
+    """Trasformazione stateless: Destination Port -> fascia IANA, Init_Win -1 -> indicatore + 0."""
+    X = X.copy()
+    if "Destination Port" in X.columns:
+        X["Destination Port"] = port_range(X["Destination Port"].to_numpy())
+    for col in COLONNE_CON_MENO_UNO_VALIDO:
+        if col in X.columns:
+            #Crea una nuova colonna bandiera: vale 1 se il dato mancava (-1), 0 se la finestra TCP c'era.
+            X[f"{col}_missing"] = (X[col] == -1).astype(int)
+            #impone un limite inferiore di 0 sulla colonna originale. Qualsiasi numero minore di 0 (nel nostro caso solo -1) viene alzato a 0; tutti gli altri valori validi (252, 5840, 65535, ecc.) restano intatti.
+            X[col] = X[col].clip(lower=0)
+    return X
+
+
+def build_preprocessor(columns):
+    """Restituisce una Pipeline NON fittata (prepare + one-hot + log1p/StandardScaler).
+    Passa X.columns: si adatta automaticamente anche se Inbound viene tolta.
+    """
+    expected_cols = list(columns) + [
+        f"{c}_missing" for c in COLONNE_CON_MENO_UNO_VALIDO if c in columns
+    ]
+    categorical = [c for c in CATEGORICAL_COLS if c in expected_cols]
+    binary = [c for c in BINARY_COLS if c in expected_cols]
+    continuous = [c for c in expected_cols if c not in categorical + binary]
+
+    col_transformer = ColumnTransformer(
+        transformers=[
+            (
+                "continuous",
+                #Serve a raggrupparle tutte secondo lo stesso ordine di misura con log1p e successivamente 
+                # dobbiamo scalarle portando tutte le continue a media 0 e deviazione standard 1.
+                Pipeline([
+                    ("log1p", FunctionTransformer(np.log1p, feature_names_out="one-to-one")),
+                    ("scale", StandardScaler()),
+                ]),
+                continuous,
+            ),
+            (
+                "categorical",
+                OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+                categorical,
+            ),
+            ("binary", "passthrough", binary),
+        ],
+        remainder="drop",
+        verbose_feature_names_out=False,
+    )
+    #Perché build_preprocessor ritorna una Pipeline?
+    #Per tre motivi: incatena nell'ordine obbligatorio lo step 1 (prepare)
+    #e lo step 2 (columns), ti permette di eseguire tutto con una sola chiamata .fit_transform(X), e soprattutto restituisce una ricetta non ancora fittata.
+    return Pipeline([
+        ("prepare", FunctionTransformer(prepare_features)),
+        ("columns", col_transformer),
+    ])
+
+
+def prepare_clustering_matrices(X, n_components=11, random_state=42):
+    """Restituisce X_scaled (45D), X_pca (11D per Euclidea) e X_pca_cos (11D L2 per Coseno)."""
+    preprocessor = build_preprocessor(X.columns)
+    #esegue l'intera pipeline (fasce porte, indicatori -1, one-hot, log1p
+    X_scaled = preprocessor.fit_transform(X)
+
+    pca = PCA(n_components=n_components, random_state=random_state)
+    #Distanza Euclidea (su X_pca): misura la distanza in linea retta tra due punti nello spazio 11D. Dipende molto dalla magnitudine (quanto è intenso/grande il flusso).
+    X_pca = pca.fit_transform(X_scaled)
+    #Misura solo l'angolo $\theta$ tra due vettori, ignorando completamente la loro lunghezza. Due flussi che hanno le stesse proporzioni tra le feature (stessa direzione nello spazio), anche se uno è più estremo dell'altro come intensità, hanno distanza Coseno vicina a 0
+    X_pca_cos = Normalizer(norm="l2").fit_transform(X_pca)
+
+    feature_names = list(preprocessor.named_steps["columns"].get_feature_names_out())
+    return X_scaled, X_pca, X_pca_cos, pca, feature_names
 
 # -----------------------------------------------------------------------------
 # COLONNE DA RIMUOVERE
@@ -91,13 +200,6 @@ COLONNE_DA_RIMUOVERE = [
     "Fwd Header Length",            # CORR
     "min_seg_size_forward",         # CORR
 ]
-
-# Colonne in cui il valore -1 è legittimo e non va considerato un errore.
-# Indica che la finestra TCP non è disponibile, cosa normale per il traffico
-# UDP (molto frequente negli attacchi DDoS). Il controllo finale sui valori
-# negativi salta queste colonne.
-COLONNE_CON_MENO_UNO_VALIDO = ["Init_Win_bytes_forward", "Init_Win_bytes_backward"]
-
 
 # -----------------------------------------------------------------------------
 # CARICAMENTO E PULIZIA
