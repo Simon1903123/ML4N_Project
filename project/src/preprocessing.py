@@ -119,7 +119,7 @@ def prepare_clustering_matrices(X, n_components=11, random_state=42):
     preprocessor = build_preprocessor(X.columns)
     #esegue l'intera pipeline (fasce porte, indicatori -1, one-hot, log1p
     X_scaled = preprocessor.fit_transform(X)
-
+    #Riduce la dimensionalità a 11 componenti principali, preservando la massima varianza possibile. Serve a ridurre il rumore e a rendere più efficiente il clustering.
     pca = PCA(n_components=n_components, random_state=random_state)
     #Distanza Euclidea (su X_pca): misura la distanza in linea retta tra due punti nello spazio 11D. Dipende molto dalla magnitudine (quanto è intenso/grande il flusso).
     X_pca = pca.fit_transform(X_scaled)
