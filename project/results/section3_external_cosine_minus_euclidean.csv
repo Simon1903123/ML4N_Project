@@ -1,0 +1,4 @@
+,algorithm,noise,purity,entropy (bits),Rand index,ARI,MI (bits),AMI
+0,k-means,none (k-means),0.007,0.0066,0.0365,0.0087,-0.0066,-0.0161
+1,DBSCAN,as cluster,0.0003,0.0179,0.0376,0.0019,-0.0179,-0.0256
+2,DBSCAN,excluded,0.0067,-0.0038,0.041,0.0035,0.0061,-0.0195

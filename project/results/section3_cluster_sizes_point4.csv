@@ -1,0 +1,5 @@
+,clusters,median size,smallest,largest,largest %,clusters < 1%,noise flows
+k-means Euclidean (k=11),11.0,2721.0,417.0,36201.0,57.21849908326484,3.0,0.0
+k-means cosine (k=9),9.0,3127.0,1962.0,33187.0,52.45463741543909,0.0,0.0
+"DBSCAN Euclidean (ms=35, eps=1.05)",32.0,171.0,36.0,36231.0,57.2659164190428,22.0,1641.0
+"DBSCAN cosine (ms=75, eps=0.160)",23.0,689.0,88.0,33151.0,52.39773661250553,11.0,1507.0

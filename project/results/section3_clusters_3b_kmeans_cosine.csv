@@ -1,0 +1,10 @@
+cluster,flows,share %,silhouette,main class,purity,2nd class,entropy,classes >= 10%
+0,33187,52.45,0.95,ssdp,0.173,ldap 16.4%,2.86,"ssdp 17%, ldap 16%, netbios 16%, mssql 16%, snmp 15%"
+1,6534,10.33,0.91,tftp,0.541,syn 40.2%,1.261,"tftp 54%, syn 40%"
+2,6257,9.89,0.931,udp,0.486,udp_lag 47.1%,1.264,"udp 49%, udp_lag 47%"
+3,4127,6.52,0.887,dns,0.997,snmp 0.2%,0.033,dns 100%
+4,3127,4.94,0.583,benign,0.491,ntp 20.7%,1.901,"benign 49%, ntp 21%, tftp 16%, syn 12%"
+5,3029,4.79,0.757,syn,0.63,tftp 33.8%,1.152,"syn 63%, tftp 34%"
+6,2916,4.61,0.946,snmp,0.272,mssql 15.6%,2.778,"snmp 27%, mssql 16%, netbios 14%, ldap 13%, udp_lag 12%, udp 11%"
+7,2129,3.37,0.985,benign,1.0,–,0.0,benign 100%
+8,1962,3.1,0.405,benign,0.613,syn 21.7%,1.536,"benign 61%, syn 22%, ntp 13%"
