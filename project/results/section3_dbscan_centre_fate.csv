@@ -1,0 +1,11 @@
+Euclidean major cluster,size,centre norm,norm / typical flow,main cosine cluster,fate with cosine
+C0,36231,2.26,0.9,C0,split
+C1,6385,4.67,1.8,C2,split
+C2,5968,4.23,1.6,C1,kept
+C3,3179,4.36,1.7,C3,kept
+C4,2084,9.14,3.5,C5,kept
+C5,1145,10.3,3.9,C7,kept
+C6,934,7.02,2.7,C6,merged
+C7,888,4.52,1.7,C9,kept
+C8,823,9.0,3.4,C6,merged
+C9,733,7.45,2.8,C10,kept
