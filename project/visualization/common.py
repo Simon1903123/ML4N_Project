@@ -28,9 +28,11 @@ TRAIN_COLOR, TEST_COLOR = "#2a78d6", "#eb6834"       # training always blue, tes
 MODEL_COLORS = {"KNN": "#6250d6", "RF": "#1baf7a"}
 
 
-def light_figures():
-    """Figures at 80 dpi (Section 2)."""
+def light_figures(title_size=None):
+    """Figures at 80 dpi (Sections 2 and 3); optionally a fixed font size for the axes titles."""
     plt.rcParams.update({"figure.dpi": 80, "savefig.dpi": 80})
+    if title_size is not None:
+        plt.rcParams["axes.titlesize"] = title_size
 
 
 def show_figure(fig, tight=True):

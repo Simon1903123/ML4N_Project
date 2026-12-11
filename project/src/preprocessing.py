@@ -4,11 +4,13 @@ Shared data code of the project.
 Everything that more than one section needs lives here, defined once: the paths of
 the data files, the classes, the loading of the cleaned dataset, the fixed rules
 decided in Section 1 (port -> IANA range, -1 -> indicator), the pre-processing
-pipeline (one-hot, log1p + standard scaling) and the train/test splits.
+pipeline (one-hot, log1p + standard scaling), the clustering matrices and the final
+partitions of Section 3, and the train/test splits.
 Each notebook imports only what it uses, e.g.
 
     from src.preprocessing import CLEAN_CSV, LABELS, build_preprocessor
 
+Nothing is written to file: splits and partitions are deterministic and recomputed.
 The figures are not here: they are in the `visualization` package.
 """
 
@@ -16,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.cluster import DBSCAN, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
 from sklearn.pipeline import Pipeline
@@ -43,7 +46,6 @@ SERVICE_COLUMNS = ["Timestamp", "Source IP", "Destination IP"]
 
 # columns where -1 is a legitimate value ("TCP window not available", Section 1 §6.6)
 MINUS_ONE_ALLOWED = ["Init_Win_bytes_forward", "Init_Win_bytes_backward"]
-COLONNE_CON_MENO_UNO_VALIDO = MINUS_ONE_ALLOWED          # name used in Section 3
 
 # column groups of the pre-processing (Section 1 §11), after prepare_features()
 CATEGORICAL_COLS = ["Protocol", "Destination Port"]                          # -> one-hot
@@ -124,6 +126,45 @@ def prepare_clustering_matrices(X, n_components=11, random_state=RANDOM_STATE):
     X_pca_cos = Normalizer(norm="l2").fit_transform(X_pca)
     feature_names = list(preprocessor.named_steps["columns"].get_feature_names_out())
     return X_scaled, X_pca, X_pca_cos, pca, feature_names
+
+
+# -----------------------------------------------------------------------------
+# Clustering (Section 3)
+# -----------------------------------------------------------------------------
+# final configurations chosen in Section 3 (§2.2-§2.3 for k-means, §3.5 for DBSCAN)
+FINAL_KMEANS = {"euclidean": {"n_clusters": 11}, "cosine": {"n_clusters": 9}}
+FINAL_DBSCAN = {"euclidean": {"eps": 1.05, "min_samples": 35}, "cosine": {"eps": 0.160, "min_samples": 75}}
+
+
+def compress(M, decimals=9):
+    """Unique rows of M (rounded to remove floating-point noise), with the index that maps
+    every flow to its unique row and the number of copies (weight) of each unique row."""
+    uniq, inverse, weights = np.unique(np.round(M, decimals), axis=0,
+                                       return_inverse=True, return_counts=True)
+    return uniq, inverse.ravel(), weights
+
+
+def relabel_by_size(labels):
+    """Rename clusters 0, 1, 2, ... from the largest to the smallest; noise stays -1."""
+    ids, counts = np.unique(labels[labels != -1], return_counts=True)
+    new = {old: i for i, old in enumerate(ids[np.argsort(-counts, kind="stable")])}
+    new[-1] = -1
+    return np.array([new[l] for l in labels]), new
+
+
+def final_partitions(X, random_state=RANDOM_STATE):
+    """The four final partitions of Section 3, recomputed (a few seconds) instead of read from a file:
+    one column per partition (kmeans_euclidean, kmeans_cosine, dbscan_euclidean, dbscan_cosine), one row
+    per flow in the order of X; clusters numbered from the largest (0), DBSCAN noise = -1."""
+    _, X_pca, X_pca_cos, _, _ = prepare_clustering_matrices(X, random_state=random_state)
+    out = pd.DataFrame(index=X.index)
+    for space, M in [("euclidean", X_pca), ("cosine", X_pca_cos)]:
+        U, inv, w = compress(M)                       # exact: fits on the unique vectors weighted by their copies
+        km = KMeans(**FINAL_KMEANS[space], n_init=20, random_state=random_state).fit(U, sample_weight=w)
+        out[f"kmeans_{space}"] = relabel_by_size(km.labels_[inv])[0]
+        db = DBSCAN(**FINAL_DBSCAN[space]).fit_predict(U, sample_weight=w)
+        out[f"dbscan_{space}"] = relabel_by_size(db[inv])[0]
+    return out[["kmeans_euclidean", "kmeans_cosine", "dbscan_euclidean", "dbscan_cosine"]]
 
 
 # -----------------------------------------------------------------------------

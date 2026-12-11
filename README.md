@@ -6,13 +6,18 @@
 ML4N_Project/
 ├── Documentazione/                   <- traccia spiegata, guida alle feature, readme del dataset
 └── project/
-    ├── analisi_dataset.ipynb         <- Section 1.1: esplorazione del dataset e motivazione della pulizia
+    ├── analisi_dataset.ipynb         <- Section 1: esplorazione del dataset, pulizia, feature matrix finale
+    ├── supervised_learning.ipynb     <- Section 2: classificazione (split per-flow e temporale, KNN, Random Forest)
+    ├── section3_clustering.ipynb     <- Section 3: clustering (k-means e DBSCAN, distanza euclidea e coseno)
+    ├── anomaly_detection.ipynb       <- Section 4.2: anomaly detection addestrata sul solo traffico benigno
     ├── data/
     │   ├── ddos_dataset.csv          <- dataset originale (non modificarlo)
-    │   └── ddos_pulito.csv           <- dataset pulito (notebook §9)
+    │   └── ddos_pulito.csv           <- dataset pulito, scritto da analisi_dataset.ipynb: input di tutte le altre sezioni
     ├── src/
-    │   └── preprocessing.py          <- PULIZIA: carica_dataset() -> 42 feature + label
-    ├── results/                      <- output di lavoro del notebook (csv, txt): non vanno nel report
+    │   └── preprocessing.py          <- codice dati condiviso: percorsi, classi, load_clean(), pipeline di
+    │                                    pre-processing, matrici e partizioni finali del clustering, split
+    ├── visualization/                <- codice delle figure: common.py (colori, ECDF, figure compatte)
+    │                                    + un modulo per sezione (section1.py ... section4.py)
     └── report/
         ├── figures/                  <- GENERATE dal notebook (.pdf per LaTeX, .png per anteprima)
         ├── tables/                   <- GENERATE dal notebook (.tex)
@@ -24,16 +29,17 @@ ML4N_Project/
 
 ## Uso
 
-**Analisi (Section 1.1):** aprire `project/analisi_dataset.ipynb` in VS Code o Jupyter, scegliere un
-kernel Python con pandas, numpy e matplotlib, e fare *Restart → Run All*. Il notebook rigenera
-figure, tabelle, `results/` e `data/ddos_pulito.csv`.
+Aprire i notebook di `project/` in VS Code o Jupyter, scegliere un kernel Python con i pacchetti dei
+Requisiti e fare *Restart → Run All*. L'ordine è: prima `analisi_dataset.ipynb` (scrive
+`data/ddos_pulito.csv`), poi gli altri in qualsiasi ordine. Nessun notebook scrive altri file: tabelle e
+figure restano dentro i notebook; split e partizioni sono deterministici e vengono ricalcolati.
 
-**Dataset pulito negli script di addestramento:**
+**Dataset pulito e codice condiviso nei notebook:**
 
 ```python
-from preprocessing import carica_dataset
-ddos = carica_dataset("data/ddos_dataset.csv")
-X, y = ddos.drop(columns="label"), ddos["label"]
+from src.preprocessing import load_clean, build_preprocessor, final_partitions
+X, y, service = load_clean()          # feature, label, colonne di servizio (Timestamp, IP)
+clusters = final_partitions(X)        # le 4 partizioni finali della Section 3, una riga per flusso
 ```
 
 ## Regole
@@ -56,5 +62,5 @@ Il PDF esce in `project/report/Latex/main.pdf`, i file ausiliari in `project/rep
 ## Requisiti
 
 ```
-python -m pip install pandas numpy matplotlib jupyter
+python -m pip install pandas numpy matplotlib scikit-learn pillow jupyter
 ```
