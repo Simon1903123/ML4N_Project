@@ -1,0 +1,3 @@
+,hyperparameters,configurations evaluated,tuning time (s),"final fit, Euclidean (s)","final fit, cosine (s)"
+k-means,"k (distance, n_init fixed)",38,227.27752171098837,2.1283808810112532,2.128297326999018
+DBSCAN,"eps, min_samples (distance)",102,482.7992262829939,1.4529470940033207,1.355782992002787

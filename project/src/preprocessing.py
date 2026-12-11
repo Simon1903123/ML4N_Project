@@ -32,7 +32,7 @@ CLEAN_CSV = DATA_DIR / "ddos_pulito.csv"                 # output of Section 1, 
 # -----------------------------------------------------------------------------
 # Constants shared by all sections
 # -----------------------------------------------------------------------------
-RANDOM_STATE = 42                                     # the same everywhere
+RANDOM_STATE = 42                                        # the same everywhere
 
 # fixed order of the classes in tables and figures: benign first, then the attacks A-Z
 LABELS = ["benign", "ddos_dns", "ddos_ldap", "ddos_mssql", "ddos_netbios", "ddos_ntp", "ddos_snmp",

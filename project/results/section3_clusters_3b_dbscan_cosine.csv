@@ -1,0 +1,15 @@
+cluster,flows,share %,silhouette,main class,purity,2nd class,entropy,classes >= 10%
+C0,33151,52.4,0.95,ssdp,0.173,ldap 16.4%,2.855,"ssdp 17%, ldap 16%, netbios 16%, mssql 16%, snmp 15%"
+C1,5932,9.38,0.976,udp,0.509,udp_lag 49.1%,1.0,"udp 51%, udp_lag 49%"
+C2,5330,8.42,0.99,tftp,0.554,syn 40.8%,1.187,"tftp 55%, syn 41%"
+C3,3179,5.02,0.88,dns,1.0,–,0.0,dns 100%
+C4,2864,4.53,0.96,snmp,0.277,mssql 15.7%,2.695,"snmp 28%, mssql 16%, netbios 14%, ldap 13%, udp_lag 12%, udp 11%"
+C5,2108,3.33,0.992,benign,1.0,–,0.0,benign 100%
+C6,1789,2.83,0.544,benign,0.406,tftp 25.3%,1.961,"benign 41%, tftp 25%, syn 20%, ntp 13%"
+C7,1733,2.74,0.675,syn,1.0,–,0.0,syn 100%
+C8,1030,1.63,0.999,tftp,0.565,syn 43.4%,0.998,"tftp 57%, syn 43%"
+C9,888,1.4,0.881,dns,1.0,–,0.0,dns 100%
+C10,721,1.14,0.901,tftp,0.999,syn 0.1%,0.015,tftp 100%
+C11,689,1.09,0.928,benign,0.608,ntp 34.0%,1.198,"benign 61%, ntp 34%"
+micro,2347,3.71,0.958,benign,0.532,syn 20.3%,1.794,"benign 53%, syn 20%, ntp 14%, tftp 11%"
+noise,1507,2.38,,benign,0.52,dns 15.3%,2.261,"benign 52%, dns 15%"
