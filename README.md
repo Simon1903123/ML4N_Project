@@ -9,6 +9,7 @@ ML4N_Project/
     ├── analisi_dataset.ipynb         <- Section 1: esplorazione del dataset, pulizia, feature matrix finale
     ├── supervised_learning.ipynb     <- Section 2: classificazione (split per-flow e temporale, KNN, Random Forest)
     ├── section3_clustering.ipynb     <- Section 3: clustering (k-means e DBSCAN, distanza euclidea e coseno)
+    ├── section4_start.ipynb          <- Section 4.1: i cluster spiegati con le label (classi nei cluster, purity, benign vicino agli attacchi)
     ├── anomaly_detection.ipynb       <- Section 4.2: anomaly detection addestrata sul solo traffico benigno
     ├── data/
     │   ├── ddos_dataset.csv          <- dataset originale (non modificarlo)
