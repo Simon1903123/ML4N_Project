@@ -1,7 +1,7 @@
 """
 Figures of Section 3 (section3_clustering.ipynb): clustering with k-means and DBSCAN.
-Each function draws one figure of the notebook and shows it; the numbers discussed
-in the text are computed in the notebook.
+Each function draws one figure of the notebook and shows it as a compact PNG; the numbers
+discussed in the text are computed in the notebook.
 """
 
 import matplotlib.pyplot as plt
@@ -15,6 +15,7 @@ from visualization.common import CLASS_COLORS, ecdf, show_compact as show
 
 PALETTE = plt.get_cmap("tab20")                     # one colour per cluster, from the largest one
 UNIT = {"euclidean": "PCA units", "cosine": "chord on unit vectors"}
+FATE_COLORS = {"merged": "tab:blue", "split": "tab:orange", "kept": "lightgray"}
 
 
 def model_styles(names):
@@ -112,19 +113,19 @@ def toy_distances():
     show(fig, tight=False)
 
 
-def centroid_norms(summary, norms, fate, median_norm, k):
-    """§2.5: norm of each Euclidean centroid, coloured by what the cosine distance does to the cluster."""
-    colours = {"merged": "tab:blue", "split": "tab:orange", "kept": "lightgray"}
+def centre_norms(names, norms, fate, median_norm, xlabel, ylabel, title):
+    """§2.5, §3.6: norm of each Euclidean cluster centre, coloured by what the cosine distance does to the cluster."""
     fig, ax = plt.subplots(figsize=(9, 4))
-    bars = ax.bar(summary.index, norms, color=[colours[f] for f in fate])
+    x_pos = np.arange(len(norms))
+    bars = ax.bar(x_pos, norms, color=[FATE_COLORS[f] for f in fate])
     for b, v in zip(bars, norms):
         ax.text(b.get_x() + b.get_width() / 2, v + 0.3, f"{v:.1f}", ha="center", fontsize=8)
     ax.axhline(median_norm, color="black", ls="--", lw=1)
     ax.text(len(norms) - 0.5, median_norm + 0.4, f"typical flow = {median_norm:.2f}", ha="right", fontsize=8)
-    ax.set_xticks(summary.index)
-    ax.set(xlabel=f"Euclidean cluster (k={k})", ylabel="centroid norm (PCA units)",
-           title="Distance of each centroid from the mean flow, and what the cosine distance does to the cluster")
-    ax.legend(handles=[Patch(color=c, label=f"{f} by the cosine distance") for f, c in colours.items()], loc="upper left")
+    ax.set_xticks(x_pos, names)
+    ax.set(xlabel=xlabel, ylabel=ylabel, title=title)
+    ax.legend(handles=[Patch(color=c, label=f"{f} by the cosine distance") for f, c in FATE_COLORS.items()],
+              loc="upper left")
     ax.grid(axis="y", alpha=0.3)
     show(fig)
 
@@ -156,7 +157,8 @@ def k_distance(kdist, k, grid_eps):
 
 
 def dbscan_sensitivity(res, chosen_params):
-    """§3.5: silhouette, largest cluster and ARI with the chosen partition against eps (refinement grid)."""
+    """§3.5: silhouette, largest cluster and ARI with the chosen partition against eps (refinement grid).
+    res: distance -> table of the refinement grid."""
     fig, axes = plt.subplots(3, 2, figsize=(12, 9.5), sharex="col")
     for col, space in enumerate(res):
         table, chosen = res[space], chosen_params[space]
@@ -212,32 +214,9 @@ def class_composition(compositions):
                             color="white" if shares.iat[i, j] > 0.5 else "black")
         ax.set_yticks(range(len(shares)), [f"{c} (n={s:,})" for c, s in sizes.items()], fontsize=8)
         ax.set_xticks(range(len(LABELS)), [c.replace("ddos_", "") for c in LABELS], rotation=45, ha="right")
-        ax.set(xlabel="class (ground truth, used only here)", ylabel="cluster", title=f"Class composition of each cluster – {name}")
-    fig.colorbar(im, ax=axes, shrink=0.6, label="share of the cluster's flows")
-    show(fig, tight=False)
-
-
-def class_to_cluster(ct_db, class_counts, db_params):
-    """§4.4: where the flows of each class go in the two DBSCAN partitions (rows sum to 100%)."""
-    fig, axes = plt.subplots(1, 2, figsize=(18.5, 7.2), layout="constrained",
-                             gridspec_kw={"width_ratios": [ct.shape[1] for ct in ct_db.values()]})
-    for ax, (space, ct) in zip(axes, ct_db.items()):
-        pct = 100 * ct.div(ct.sum(axis=1), axis=0)               # each row (class) sums to 100%
-        im = ax.imshow(pct, cmap="YlOrRd", vmin=0, vmax=100, aspect="auto")
-        for i in range(pct.shape[0]):
-            for j in range(pct.shape[1]):
-                v = pct.iat[i, j]
-                if v >= 0.5:
-                    ax.text(j, i, "100" if v >= 99.95 else f"{v:.1f}", ha="center", va="center", fontsize=7.5,
-                            color="white" if v >= 55 else "black")
-        n_major = sum(not str(c).startswith(("micro", "noise")) for c in pct.columns)
-        ax.axvline(n_major - 0.5, color="black", ls="--", lw=1.6)   # left: major clusters; right: micro and noise
-        ax.set_xticks(range(pct.shape[1]), pct.columns, rotation=45, ha="right", fontsize=8.5)
-        ax.set_yticks(range(pct.shape[0]), [f"{c} ({class_counts[c]:,})" for c in pct.index], fontsize=8.5)
-        p = db_params[space]
-        ax.set(xlabel="major clusters (>= 1%) | micro (< 1%) | noise", ylabel="true class (number of flows)",
-               title=f"DBSCAN {space} (ms={p['min_samples']}, eps={p['eps']}) – where the flows of each class go (row % = 100)")
-    fig.colorbar(im, ax=axes, shrink=0.8, label="% of the flows of the class")
+        ax.set(xlabel="class (ground truth, used only here)", ylabel="cluster",
+               title=f"Class composition of each cluster — {name}")
+    fig.colorbar(im, ax=axes, shrink=0.6, label="share of the cluster's flows (row sum = 100%)")
     show(fig, tight=False)
 
 
@@ -254,7 +233,7 @@ def scatter_clusters(ax, labels, title, idx_s, coords, min_share=0.01, limits=No
         ax.scatter(*coords[small].T, s=4, c="lightgray", label="micro (<1%)")
     for i, c in enumerate(major):
         m = lab == c
-        ax.scatter(*coords[m].T, s=4, color=PALETTE(i % 20), label=f"{c} ({sizes[c] / n:.1%})")
+        ax.scatter(*coords[m].T, s=4, color=PALETTE(i % 20), label=f"C{c} ({sizes[c] / n:.1%})")
     if (lab == -1).any():
         ax.scatter(*coords[lab == -1].T, s=10, c="black", marker="x", lw=0.6, label=f"noise ({np.mean(labels == -1):.1%})")
     if var is not None:
@@ -304,7 +283,8 @@ def pca_zoom(models, X_pca, y, idx_s, var, zoom, share_in_zoom):
     for ax, (name, (lab, space)) in zip(axes, models.items()):
         scatter_clusters(ax, lab, name, idx_s, pc, min_share=0.0 if "k-means" in name else 0.01, var=var)
     scatter_classes(axes[4], pc, y[idx_s], s=6)
-    axes[4].set(xlabel=f"PC1 ({var[0]:.1%} of the variance)", ylabel=f"PC2 ({var[1]:.1%})", title="True classes (not used for clustering)")
+    axes[4].set(xlabel=f"PC1 ({var[0]:.1%} of the variance)", ylabel=f"PC2 ({var[1]:.1%})",
+                title="True classes (not used for clustering)")
     axes[4].legend(markerscale=3, fontsize=8, loc="lower right")
     for ax in axes:
         ax.set(xlim=zoom["PC1"], ylim=zoom["PC2"]); ax.grid(alpha=0.3)
@@ -332,8 +312,9 @@ def tsne(tsne_xy, models, y, idx_s):
 
 
 def silhouette_blades(sil, models):
-    """§5.3: one blade per cluster (largest at the top) with the sorted silhouettes of its sampled flows;
-    DBSCAN clusters below 1% of the flows drawn together in grey. sil: name -> (silhouettes, cluster labels)."""
+    """§5.3: one blade per cluster (largest at the top, highest silhouette at the top of each blade) with the
+    sorted silhouettes of its sampled flows; DBSCAN clusters below 1% of the flows drawn together in grey.
+    sil: name -> (silhouettes of the sampled flows, their clusters)."""
     fig, axes = plt.subplots(2, 2, figsize=(13, 11))
     for ax, name in zip(axes.ravel(), models):
         values, lab = sil[name]
@@ -342,16 +323,16 @@ def silhouette_blades(sil, models):
         sizes = np.bincount(full[full != -1])
         y0, ticks, names, small = 0, [], [], []
         for i, c in enumerate(np.argsort(-sizes)):
-            vals = np.sort(values[lab == c])
+            vals = np.sort(values[lab == c])[::-1]          # descending: highest values at the top of each blade
             if len(vals) == 0:
                 continue
             if sizes[c] < min_share * len(full):
                 small.append(vals); continue
             ax.fill_betweenx(np.arange(y0, y0 + len(vals)), 0, vals, color=PALETTE(i % 20), alpha=0.85)
-            ticks.append(y0 + len(vals) / 2); names.append(f"{c} ({sizes[c] / len(full):.1%})")
+            ticks.append(y0 + len(vals) / 2); names.append(f"C{c} ({sizes[c] / len(full):.1%})")
             y0 += len(vals) + 120
         if small:
-            vals = np.sort(np.concatenate(small))
+            vals = np.sort(np.concatenate(small))[::-1]
             ax.fill_betweenx(np.arange(y0, y0 + len(vals)), 0, vals, color="lightgray")
             ticks.append(y0 + len(vals) / 2); names.append(f"micro ({len(small)} clusters)")
         ax.axvline(values.mean(), color="red", ls="--", label=f"mean = {values.mean():.3f}")
@@ -365,7 +346,8 @@ def silhouette_blades(sil, models):
 
 # --- §6: coarse analysis ----------------------------------------------------------------
 def cluster_sizes(sizes, n):
-    """§6.1: ECDF of the number of flows per cluster (left) and sizes sorted by rank (right)."""
+    """§6.1: ECDF of the number of flows per cluster (left) and sizes sorted by rank (right).
+    sizes: name -> flows of every cluster (noise excluded)."""
     style = model_styles(sizes)
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(14, 4.6))
     for name, s in sizes.items():
@@ -378,7 +360,8 @@ def cluster_sizes(sizes, n):
     a1.set(xlabel="number of flows in the cluster (log scale)", ylabel="fraction of clusters with at most x flows",
            title="ECDF of the number of flows per cluster (noise excluded)")
     a2.set_yscale("log")
-    a2.set(xlabel="cluster rank (1 = largest)", ylabel="number of flows (log scale)", title="Cluster sizes from the largest to the smallest")
+    a2.set(xlabel="cluster rank (1 = largest)", ylabel="number of flows (log scale)",
+           title="Cluster sizes from the largest to the smallest")
     show(fig)
 
 
@@ -389,7 +372,8 @@ def silhouette_vs_size(sil_tables):
     markers = dict(zip(sil_tables, ["o", "s", "^", "D"]))
     for name, t in sil_tables.items():
         ax.scatter(t["flows"], t["mean silhouette"], marker=markers[name], s=40, alpha=0.75,
-                   color=style[name]["color"], facecolors="none" if "DBSCAN" in name else style[name]["color"], label=name)
+                   color=style[name]["color"], facecolors="none" if "DBSCAN" in name else style[name]["color"],
+                   label=name)
     ax.set_xscale("log"); ax.axhline(0, color="black", lw=0.8)
     ax.set(xlabel="number of flows in the cluster (log scale)", ylabel="mean silhouette of the cluster (sample)",
            title="Mean silhouette per cluster against cluster size (filled = k-means, empty = DBSCAN)")
@@ -420,7 +404,8 @@ def ari_matrix(ari):
     im = ax.imshow(ari, cmap="Blues", vmin=0, vmax=1)
     for i in range(len(names)):
         for j in range(len(names)):
-            ax.text(j, i, f"{ari.iat[i, j]:.3f}", ha="center", va="center", color="white" if ari.iat[i, j] > 0.6 else "black")
+            ax.text(j, i, f"{ari.iat[i, j]:.3f}", ha="center", va="center",
+                    color="white" if ari.iat[i, j] > 0.6 else "black")
     ax.set_xticks(range(len(names)), [n.replace(" (", "\n(") for n in names], fontsize=8)
     ax.set_yticks(range(len(names)), [n.replace(" (", "\n(") for n in names], fontsize=8)
     ax.set_title("ARI between the four final partitions (DBSCAN noise = its own group)")

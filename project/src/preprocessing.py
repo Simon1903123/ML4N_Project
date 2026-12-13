@@ -4,8 +4,8 @@ Shared data code of the project.
 Everything that more than one section needs lives here, defined once: the paths of
 the data files, the classes, the loading of the cleaned dataset, the fixed rules
 decided in Section 1 (port -> IANA range, -1 -> indicator), the pre-processing
-pipeline (one-hot, log1p + standard scaling), the clustering matrices and the final
-partitions of Section 3, and the train/test splits.
+pipeline (one-hot, log1p + standard scaling), the clustering matrices, the final
+partitions of Section 3 and the names of their clusters, and the train/test splits.
 Each notebook imports only what it uses, e.g.
 
     from src.preprocessing import CLEAN_CSV, LABELS, build_preprocessor
@@ -129,7 +129,7 @@ def prepare_clustering_matrices(X, n_components=11, random_state=RANDOM_STATE):
 
 
 # -----------------------------------------------------------------------------
-# Clustering (Section 3)
+# Clustering (Section 3; partitions, names and entropy also used by Section 4)
 # -----------------------------------------------------------------------------
 # final configurations chosen in Section 3 (§2.2-§2.3 for k-means, §3.5 for DBSCAN)
 FINAL_KMEANS = {"euclidean": {"n_clusters": 11}, "cosine": {"n_clusters": 9}}
@@ -150,6 +150,25 @@ def relabel_by_size(labels):
     new = {old: i for i, old in enumerate(ids[np.argsort(-counts, kind="stable")])}
     new[-1] = -1
     return np.array([new[l] for l in labels]), new
+
+
+def grouped(labels, min_share=0.0):
+    """Cluster name of every flow, as an ordered categorical (Sections 3 and 4): C0, C1, ... (largest first,
+    as numbered by relabel_by_size); clusters below min_share of all flows -> 'micro'; noise (-1) -> 'noise'.
+    Only the names present in `labels` are categories."""
+    labels = np.asarray(labels)
+    sizes = np.bincount(labels[labels != -1])                     # flows per cluster
+    major = [c for c in range(len(sizes)) if sizes[c] >= min_share * len(labels)]
+    names = pd.Series(labels).map(lambda c: "noise" if c == -1 else (f"C{c}" if c in major else "micro"))
+    order = [f"C{c}" for c in major] + ["micro", "noise"]
+    return pd.Categorical(names, categories=[g for g in order if g in set(names)], ordered=True)
+
+
+def entropy_bits(counts):
+    """Entropy (bits) of a distribution given as counts (Sections 3 and 4): 0 = a single class."""
+    counts = np.asarray(counts)
+    p = counts[counts > 0] / counts.sum()
+    return float(-(p * np.log2(p)).sum()) + 0.0       # + 0.0 turns -0.0 into 0.0
 
 
 def final_partitions(X, random_state=RANDOM_STATE):
