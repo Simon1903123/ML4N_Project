@@ -718,6 +718,31 @@ def score_distributions(by_class, thresholds, model="GMM", axis=GMM_SCORE_AXIS, 
     fig.suptitle(f"{model}: anomaly scores of the benign and attack test flows (classes from the most to the least detected)")
     show(fig)
 
+def knn_score_projection(coords, scores_by_k):
+    ks = list(scores_by_k)
+    fig, axes = plt.subplots(
+        1, len(ks), figsize=(5 * len(ks), 4.8), layout="constrained"
+    )
+
+    for ax, k in zip(np.atleast_1d(axes), ks):
+        scores = np.asarray(scores_by_k[k])
+        vmax = max(float(np.percentile(scores, 99)), np.finfo(float).eps)
+        points = ax.scatter(
+            coords[:, 0], coords[:, 1], c=scores, s=5,
+            cmap="viridis", vmin=0, vmax=vmax, rasterized=True
+        )
+        ax.set(
+            title=f"k = {k}",
+            xlabel="PCA component 1",
+            ylabel="PCA component 2",
+        )
+        fig.colorbar(
+            points, ax=ax,
+            label="k-NN score (colour clipped at 99th percentile)"
+        )
+
+    fig.suptitle("k-NN scores in 2D; scores computed in the full feature space")
+    show(fig, tight = False)
 
 def roc_curves(roc, operating):
     """§10.7: ROC curves of the benign test flows against all the attacks and against each class, with the
