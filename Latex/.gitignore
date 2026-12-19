@@ -1,0 +1,28 @@
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.brf
+*.fdb_latexmk
+*.fls
+*.ilg
+*.ind
+*.lof
+*.lot
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.synctex.gz(busy)
+*.xmpdata
+*.xmpi
+Latex/build/
+
+# File di sistema
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+
+.vscode
