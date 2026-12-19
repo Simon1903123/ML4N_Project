@@ -221,6 +221,12 @@ def class_composition(compositions):
 
 
 # --- §5: visualisation ------------------------------------------------------------------
+def legend_outside(ax, fontsize=7):
+    """Legend to the right of the panel, outside the plotting area, so that it never covers the flows."""
+    ax.legend(markerscale=3, fontsize=fontsize, loc="upper left", bbox_to_anchor=(1.01, 1), borderaxespad=0,
+              frameon=False, handletextpad=0.2)
+
+
 def scatter_clusters(ax, labels, title, idx_s, coords, min_share=0.01, limits=None, var=None):
     """Sample in a 2D plane (PC1-PC2 if `var` is given, otherwise t-SNE); clusters >= min_share
     coloured (largest first), smaller clusters grey, DBSCAN noise as black crosses."""
@@ -243,7 +249,7 @@ def scatter_clusters(ax, labels, title, idx_s, coords, min_share=0.01, limits=No
     else:
         ax.set(xlabel="t-SNE 1 (no unit)", ylabel="t-SNE 2 (no unit)")
     ax.set_title(title)
-    ax.legend(markerscale=3, fontsize=6.5, ncol=2, loc="upper right", framealpha=0.8)
+    legend_outside(ax)
     ax.grid(alpha=0.3)
 
 
@@ -259,7 +265,7 @@ def pca_plane(models, X_pca, y, idx_s, var):
     pc = X_pca[idx_s, :2]                  # first two PCA components of the sample
     lo, hi = np.percentile(pc, [0.2, 99.8], axis=0); pad = 0.05 * (hi - lo)
     limits = ((lo[0] - pad[0], hi[0] + pad[0]), (lo[1] - pad[1], hi[1] + pad[1]))
-    fig = plt.figure(figsize=(16, 10))
+    fig = plt.figure(figsize=(18, 10))
     gs = fig.add_gridspec(2, 3)
     for i, (name, (lab, space)) in enumerate(models.items()):
         scatter_clusters(fig.add_subplot(gs[i // 2, i % 2]), lab, name, idx_s, pc,
@@ -268,7 +274,7 @@ def pca_plane(models, X_pca, y, idx_s, var):
     scatter_classes(ax, pc, y[idx_s])
     ax.set(xlim=limits[0], ylim=limits[1], xlabel=f"PC1 ({var[0]:.1%} of the variance)", ylabel=f"PC2 ({var[1]:.1%})",
            title="True classes (not used for clustering)")
-    ax.legend(markerscale=3, fontsize=8, loc="upper right"); ax.grid(alpha=0.3)
+    legend_outside(ax, fontsize=8); ax.grid(alpha=0.3)
     fig.suptitle(f"Evaluation sample ({len(idx_s):,} flows) in the plane of the first two PCA components "
                  f"({var[:2].sum():.1%} of the variance; axes cut at the 0.2-99.8 percentiles)", fontsize=12)
     show(fig)
@@ -277,7 +283,7 @@ def pca_plane(models, X_pca, y, idx_s, var):
 def pca_zoom(models, X_pca, y, idx_s, var, zoom, share_in_zoom):
     """§5.1: the same five panels, zoomed on the dense region of the attack families."""
     pc = X_pca[idx_s, :2]
-    fig = plt.figure(figsize=(16, 10))
+    fig = plt.figure(figsize=(18, 10))
     gs = fig.add_gridspec(2, 3)
     axes = [fig.add_subplot(gs[i // 2, i % 2]) for i in range(4)] + [fig.add_subplot(gs[:, 2])]
     for ax, (name, (lab, space)) in zip(axes, models.items()):
@@ -285,7 +291,7 @@ def pca_zoom(models, X_pca, y, idx_s, var, zoom, share_in_zoom):
     scatter_classes(axes[4], pc, y[idx_s], s=6)
     axes[4].set(xlabel=f"PC1 ({var[0]:.1%} of the variance)", ylabel=f"PC2 ({var[1]:.1%})",
                 title="True classes (not used for clustering)")
-    axes[4].legend(markerscale=3, fontsize=8, loc="lower right")
+    legend_outside(axes[4], fontsize=8)
     for ax in axes:
         ax.set(xlim=zoom["PC1"], ylim=zoom["PC2"]); ax.grid(alpha=0.3)
     fig.suptitle(f"Zoom on the dense region PC1 in {zoom['PC1']}, PC2 in {zoom['PC2']}: "
@@ -295,7 +301,7 @@ def pca_zoom(models, X_pca, y, idx_s, var, zoom, share_in_zoom):
 
 def tsne(tsne_xy, models, y, idx_s):
     """§5.2: t-SNE of the sample, one row per distance: k-means, DBSCAN and true classes."""
-    fig, axes = plt.subplots(2, 3, figsize=(18, 11.5))
+    fig, axes = plt.subplots(2, 3, figsize=(20, 11.5))
     for row, space in enumerate(tsne_xy):
         for col, algo in enumerate(["k-means", "DBSCAN"]):
             name = [n for n in models if n.startswith(algo) and models[n][1] == space][0]
@@ -305,7 +311,7 @@ def tsne(tsne_xy, models, y, idx_s):
         scatter_classes(ax, tsne_xy[space], y[idx_s])
         ax.set(xlabel="t-SNE 1 (no unit)", ylabel="t-SNE 2 (no unit)",
                title=f"True classes – t-SNE of the {space} space (not used for clustering)")
-        ax.legend(markerscale=3, fontsize=7, loc="upper right", ncol=2, framealpha=0.8); ax.grid(alpha=0.3)
+        legend_outside(ax); ax.grid(alpha=0.3)
     fig.suptitle(f"t-SNE of the evaluation sample ({len(idx_s):,} flows, perplexity 30): top row Euclidean space, "
                  "bottom row cosine space", fontsize=12)
     show(fig)
@@ -354,7 +360,10 @@ def cluster_sizes(sizes, n):
         a1.step(*ecdf(s), where="post", marker="o", ms=3, label=f"{name}: {len(s)} clusters", **style[name])
         a2.plot(np.arange(1, len(s) + 1), np.sort(s)[::-1], marker="o", ms=3, label=name, **style[name])
     for ax in (a1, a2):
-        ax.grid(alpha=0.3); ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+    # one legend for both panels (same models, same styles), above the figure so that it covers no curve
+    fig.legend(*a1.get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4,
+               fontsize=9, frameon=False)
     a1.axvline(0.01 * n, color="gray", ls=":", lw=1); a1.text(0.01 * n * 1.1, 0.03, "1% of the flows", fontsize=8, color="gray")
     a1.set_xscale("log")
     a1.set(xlabel="number of flows in the cluster (log scale)", ylabel="fraction of clusters with at most x flows",
