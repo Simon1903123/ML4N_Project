@@ -1,0 +1,42 @@
+\documentclass[acmlarge]{template/acmart}
+
+%%
+%% \BibTeX command to typeset BibTeX logo in the docs
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+%% Rights management information.  This information is sent to you
+%% when you complete the rights form.  These commands have SAMPLE
+%% values in them; it is your responsibility as an author to replace
+%% the commands and values with those provided to you when you
+%% complete the rights form.
+\setcopyright{acmlicensed}
+\copyrightyear{2018}
+\acmYear{2018}
+\acmDOI{XXXXXXX.XXXXXXX}
+
+%% These commands are for a JOURNAL article.
+\acmJournal{POMACS}
+\acmVolume{37}
+\acmNumber{4}
+\acmArticle{111}
+\acmMonth{8}
+
+%% ------------------------------------------------------------------
+%% Configurazione aggiunta alla struttura a cartelle
+%% ------------------------------------------------------------------
+%% cartella delle immagini: \includegraphics{nome} cerca in images/
+\graphicspath{{images/}}
+
+%%
+%% end of the preamble, start of the body of the document source.
+
+\begin{document}
+
+\input{contents/TitlePage}
+
+\end{document}
+\endinput
+
+\bibliographystyle{template/ACM-Reference-Format}
