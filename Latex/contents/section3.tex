@@ -1,0 +1,83 @@
+%% =====================================================================
+%% section3.tex -- Section 3: unsupervised learning (clustering)
+%% Figures expected in images/: s3_choose_k.pdf, s3_tsne.pdf, s3_composition.pdf
+%% =====================================================================
+
+\section{Unsupervised learning: clustering}\label{sec:s3}
+Clustering groups flows that look alike without using the labels, to see whether the traffic splits by itself into families of attacks. Two algorithms, k-means and DBSCAN, are each run with two distances, Euclidean and cosine: four groupings (partitions) of the same 63,268 flows. The classes are used only at the end, to evaluate and describe the clusters. We follow the points of the assignment: number of clusters (point 1), distances (point 2), settings and evaluation (points 3a--b), visualisation (point 3c) and a coarse analysis of the clusters (point 4); the detailed profile of each cluster is left to Section~\ref{sec:s4}.
+
+\subsection{Algorithms, distances and data}\label{sec:s3-setup}
+\paragraph{Two algorithms} k-means places $k$ centres, gives every flow to the nearest one, moves each centre to the mean of its flows and repeats (20 random starts, keeping the best): every flow ends in one of $k$ groups. DBSCAN~\cite{ester1996} looks at density: a flow with at least \texttt{min\_samples} flows within distance \texttt{eps} is a core point, clusters are chains of core points and their neighbours, and flows far from every dense region are noise; the number of clusters is not chosen in advance and clusters can have any shape.
+
+\paragraph{Data} The flows go through the pipeline of Section~\ref{sec:s1} and a PCA with 11 components, which keep 95\% of the variance and remove redundant directions that would count twice in the distances; with no test set, both are fitted on all flows. Attack tools repeat the same request, so the 63,268 flows contain only 23,278 distinct vectors: the algorithms run on these, each weighted by its number of copies, which gives exactly the same clusters in a fraction of the time. The silhouette and the pictures use a fixed stratified sample of 15,000 flows. In every partition clusters are named C0, C1, \dots\ from the largest; the same name in two partitions is not the same cluster.
+
+\paragraph{Two distances} The Euclidean distance is the usual straight-line distance: it depends on the kind of traffic and on its size. The cosine distance compares only the direction of two flows, i.e.\ the proportions between their features, and ignores the size. To use it with the same fast algorithms, every row is divided by its length: on vectors of length 1 the Euclidean distance orders the neighbours exactly like the cosine distance.
+
+\subsection{Number of clusters and settings (points 1 and 3a)}\label{sec:s3-k}
+\paragraph{k-means} Two criteria are computed for $k=2\dots20$ (Figure~\ref{fig:s3-k}). The inertia, the total distance of the flows from their centres, always decreases with $k$; its elbow is where adding clusters stops helping. The silhouette compares, for each flow, the distance from its own cluster with the distance from the nearest other one: $+1$ well placed, 0 on the border, negative in the wrong cluster. We take the smallest $k$ whose mean silhouette is within 0.005 of the best. With the Euclidean distance the elbow bends at $k=8$--10 and the silhouette jumps to 0.779 at $k=11$, then stays flat; with the cosine distance it has a clear peak at $k=9$ (0.897). The two silhouettes use different distances and cannot be compared. Five different seeds give exactly the same partition (ARI $=1.000$): the result does not depend on the starting centres.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{s3_choose_k}
+\Description{Elbow and silhouette curves for k-means and sorted k-distance curves for DBSCAN.}
+\caption{Choosing the number of clusters. From the left: k-means inertia relative to $k=2$ (look for the bend) and mean silhouette (higher is better), Euclidean and cosine (circles: chosen $k$); DBSCAN, distance of every flow to its 22nd neighbour, sorted, for the two distances (grey: range of \texttt{eps} explored; dashed: chosen value). The flat part of a k-distance curve is made of flows inside dense regions, the steep part of isolated flows.}
+\label{fig:s3-k}
+\end{figure}
+
+\paragraph{DBSCAN} The k-distance plot (Figure~\ref{fig:s3-k}, right) shows, for every flow, the distance to its 22nd neighbour (twice the number of dimensions, a usual rule), sorted. 54\% of the flows have at least 22 identical copies (distance 0); the curve shoots up only for the last few percent, the isolated flows, and \texttt{eps} must lie just below that bend. Two grid searches (102 configurations) judge the settings only by internal indicators, never by the labels: number of clusters, share of noise, size of the largest cluster and silhouette. A warning sign is a sudden jump of the largest cluster, when two groups are joined by a thin chain of flows (\emph{chaining}): with the Euclidean distance, at \texttt{eps} $=1.10$ it grows from 57.3\% to 66.7\% of the flows. The chosen values lie before such jumps, inside a range where the results do not change, with little noise (Table~\ref{tab:s3-partitions}).
+
+\begin{table}[t]
+\caption{The four final partitions: settings and measures. ``Major'' clusters hold at least 1\% of the flows. Silhouettes of the Euclidean and cosine partitions use different distances and cannot be compared with each other.}
+\label{tab:s3-partitions}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lllcccccc}
+\toprule
+algorithm & distance & settings & clusters & noise & silhouette & purity & ARI & AMI \\
+\midrule
+k-means & Euclidean & $k=11$ & 11 (8 major) & -- & 0.779 & 0.37 & 0.168 & 0.504 \\
+ & cosine & $k=9$ & 9 (9 major) & -- & 0.897 & 0.38 & 0.176 & 0.488 \\
+DBSCAN & Euclidean & eps 1.05, min\_samples 35 & 32 (10 major) & 2.59\% & 0.787 & 0.41 & 0.160 & \textbf{0.524} \\
+ & cosine & eps 0.160, min\_samples 75 & 23 (12 major) & 2.38\% & 0.935 & 0.41 & 0.162 & 0.498 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Euclidean vs cosine (point 2)}\label{sec:s3-distance}
+Two partitions are compared with the \emph{adjusted Rand index} (ARI): for every pair of flows it checks whether both partitions put them together or both keep them apart, corrected so that random partitions score 0 and identical ones 1. Euclidean and cosine partitions largely agree (ARI 0.882 for k-means, 0.873 for DBSCAN) and differ in the same way for both algorithms. Ignoring the size, the cosine distance \emph{splits} the largest group, which lies near the average flow, where a small change in the values changes the direction a lot, and \emph{merges} distant groups that happen to point the same way, creating mixed clusters (e.g.\ 61\% benign, 22\% SYN, 13\% NTP); its DBSCAN setting is also stable only in a narrow range of \texttt{eps}. With the same distance, instead, k-means and DBSCAN agree with ARI 0.97--0.98: \textbf{the distance matters more than the algorithm}. We keep the \textbf{Euclidean distance}: the size of a flow is important for DDoS traffic, and the Euclidean partitions give cleaner families and the best AMI.
+
+\subsection{How good are the clusters? (point 3b)}\label{sec:s3-eval}
+\paragraph{Measures} The silhouette needs no labels (DBSCAN noise excluded). The external measures compare the clusters with the classes: \emph{purity} is the share of flows that would be right if every cluster were labelled with its most frequent class; ARI and the \emph{adjusted mutual information} (AMI) are 0 for chance and 1 for a perfect match (DBSCAN noise counted as one more cluster). Purity grows just by making more clusters, so the partitions are compared mainly with ARI and AMI.
+
+\paragraph{Compact, but mixed} Without the labels the clusters look excellent (Table~\ref{tab:s3-partitions}): silhouette 0.78--0.94, and only 0.09\% (k-means) and 0.11\% (DBSCAN) of the sampled flows have a negative value, partly because identical copies lie at distance 0 from each other. With the labels the agreement looks low: purity about 0.4 and ARI 0.16--0.18 for all four partitions. Two facts put these numbers in context. First, \textbf{the purity cannot exceed 0.79}: flows of different classes with identical features always fall in the same cluster, which is the same limit as the 80\% accuracy ceiling of Section~\ref{sec:s2-split}. Second, ARI and AMI tell different stories: the ARI is pulled down by the largest cluster, which merges five classes and half of two more, while the AMI, about 0.5, shows that the clusters still carry half of the information about the class. The clusters are real groups of similar traffic, but they group \emph{families} of attacks, not the 12 classes. The four partitions are almost equally good; the Euclidean DBSCAN is slightly ahead on AMI (0.524) and purity.
+
+\subsection{Visualisation (point 3c)}\label{sec:s3-vis}
+The first two PCA components (Figure~\ref{fig:s1-pca}) show the attacks in a few compact regions where several classes overlap, but squeeze 11 dimensions into 2. t-SNE~\cite{vandermaaten2008} draws instead a map in which flows that are neighbours stay neighbours; distances between distant groups and the size of the groups have no meaning (Figure~\ref{fig:s3-tsne}). The big cluster C0 covers the whole left half of the map: inside it, many thin curves and small groups are mostly of one class (NetBIOS, SNMP, SSDP, UDP), so C0 is a set of neighbouring pure pieces rather than a uniform mix. LDAP and MSSQL are almost invisible, because thousands of identical flows fall on the same point. DNS has its own region at the top; benign, NTP, SYN and TFTP fill the lower right with many small islands, split among the small clusters. The two algorithms find practically the same groups; the difference is in the sparse regions, where k-means must put every flow in a cluster and forms wide groups, while DBSCAN marks the isolated flows as noise or tiny clusters.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{s3_tsne}
+\Description{Three t-SNE maps of the same sample coloured by class, k-means cluster and DBSCAN cluster.}
+\caption{t-SNE map of a stratified sample of 15,000 flows (Euclidean space, perplexity 30), coloured by true class, by k-means cluster and by DBSCAN cluster. Each DBSCAN cluster has the colour of the k-means cluster it overlaps most; grey: DBSCAN clusters below 1\% of the flows; crosses: DBSCAN noise. Only neighbourhoods are meaningful, not distances between groups.}
+\label{fig:s3-tsne}
+\end{figure}
+
+\subsection{Coarse analysis of the clusters (point 4)}\label{sec:s3-coarse}
+\paragraph{Sizes} The clusters are very unequal: one cluster holds more than half of the flows in every partition (57\% Euclidean, 52\% cosine). Besides it, k-means has clusters of 417 to 6,539 flows, while DBSCAN adds a long tail of tiny clusters (32 clusters, median 171 flows, 22 of them below 1\% of the flows).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{s3_composition}
+\Description{Two heatmaps with the share of each class in each k-means and DBSCAN cluster.}
+\caption{What each Euclidean cluster contains: share of each class in each cluster (each column adds up to 100\%; values below 5\% hidden). ``micro'': the DBSCAN clusters below 1\% of the flows together. The labels are used only to describe the clusters, never to build them.}
+\label{fig:s3-composition}
+\end{figure}
+
+\paragraph{The families} Figure~\ref{fig:s3-composition} shows what each cluster contains, and all four partitions find the same five families: (1) the \textbf{reflection attacks} LDAP, MSSQL, NetBIOS, SNMP and SSDP, about 16\% each of C0, together with half of the UDP and UDP-lag flows; (2) the other half of the \textbf{UDP floods} (C2, UDP and UDP-lag almost half and half); (3) \textbf{SYN and TFTP} (k-means C1 and C4; C8 is mostly SYN), which DBSCAN partly separates into pure clusters (C5 only SYN, C9 only TFTP); (4) \textbf{DNS}, the only attack with pure clusters of its own (k-means C3, DBSCAN C3 and C7); (5) \textbf{benign traffic}, spread over several clusters, pure (k-means C6, C9, C10) or mixed with NTP (C5, C7), and over the noise.
+
+\paragraph{Silhouette per cluster and noise} No cluster has a negative mean silhouette: the large clusters score high, and the lowest values (0.42--0.45 for k-means C8, C5 and C4) are the mixed SYN/TFTP and benign/NTP clusters, made of flows between two dense regions. The DBSCAN noise (1,641 flows) is made of isolated flows, 99.3\% of them unique, and 75\% of them benign: Section~\ref{sec:s4-reflect} looks at them in detail.
+
+\paragraph{Why some classes are always together} 532 of the 23,278 distinct vectors are shared by flows of \emph{different} classes, and they hold 50.8\% of all flows (one vector alone holds 2,524 LDAP and 2,307 MSSQL flows, another 3,564 SYN and TFTP flows). Identical points cannot be separated by any distance or algorithm: the mixing is a property of the data (Table~\ref{tab:s1-ambiguous}), the same that limits the classifiers of Section~\ref{sec:s2}, not a failure of the clustering.
+
+\subsection{k-means vs DBSCAN}\label{sec:s3-compare}
+With the same distance the two algorithms give almost the same partition (ARI 0.98 Euclidean, 0.97 cosine): the large groups are the same. DBSCAN separates more finely where the data allows it: it finds pure pockets that k-means averages out (two pure DNS clusters, a pure SYN and a pure TFTP cluster), and it isolates the sparse flows as noise, while k-means forces every flow into some cluster. k-means is simpler (one setting, no dependence on the seed, 0.2--0.3\,s per fit); DBSCAN has two interacting settings, 102 configurations to explore and 1--1.5\,s per fit. \textbf{Both Euclidean partitions are carried to Section~\ref{sec:s4}}: k-means because it covers every flow and is stable, DBSCAN because it has the best AMI and purity and isolates the outliers. In short, the flows form about ten compact clusters, fewer than the 12 classes, because several classes produce the same flows.

@@ -1,0 +1,99 @@
+%% =====================================================================
+%% section2.tex -- Section 2: supervised learning
+%% Figures expected in images/: s2_validation.pdf, s2_confusion.pdf
+%% =====================================================================
+
+\section{Supervised learning}\label{sec:s2}
+Given a flow, the task is to predict its class: benign traffic or one of the 11 attacks. Two very different models, K-Nearest Neighbours (KNN) and Random Forest (RF), are compared on two train/test splits (point 2.1, Section~\ref{sec:s2-split}), trained and tuned (point 2.2, Sections~\ref{sec:s2-setup}--\ref{sec:s2-compare}), and their errors are analysed (point 2.3, Sections~\ref{sec:s2-errors}--\ref{sec:s2-splits}). Timestamp and IP addresses are used only to build the temporal split and to study the errors.
+
+\subsection{Training and test sets (point 2.1)}\label{sec:s2-split}
+A model must be judged on flows it has never seen: 80\% of the flows are used for training, where every choice is made, and 20\% for the test, used once at the end. Both splits are stratified: every class keeps the same share in training, test and the whole dataset (without it, the smallest class, \textit{ddos\_ntp}, would get between 153 and 227 test flows instead of 188 over 500 random splits).
+
+\paragraph{Per-flow stratified split} The test flows of every class are drawn at random, as if each flow were independent (50,614 training and 12,654 test flows). Training and test flows are interleaved: for the short attacks a test flow is a median 0.057\,ms from a training flow of its class, i.e.\ it comes from the same burst of packets.
+
+\paragraph{Temporal stratified split} In a real network a model is trained on the past and used on the future. A single cut in time does not work, because each attack has its own time window (Table~\ref{tab:s1-classes}): a cut at 80\% of the flows would leave \textit{ddos\_syn} and \textit{ddos\_tftp} with no training flow at all. The cut is therefore made inside each class: its oldest 80\% of flows train, its newest 20\% test (50,608 + 12,660 flows), and in every class the last training flow precedes the first test flow. A test flow is now a median 83\,ms from the training flows (about 1,500 times farther) for the short attacks, and 76 minutes for benign traffic, whose training covers only the first 19 minutes. The per-flow test set is statistically identical to its training set (KS test), while the temporal one differs in 11 features: we expected the per-flow scores to be optimistic.
+
+\paragraph{A limit that no model can beat} Two flows with identical features but different classes always get the same answer, so at most one of them is right. With the port range instead of the port number (Section~\ref{sec:s1-scaling}), the training flows collapse into 18,934 distinct vectors and 44\% of the test flows are identical to a flow of another class: even giving each group of identical flows to its most frequent class, no model can exceed about 80\% accuracy (79.99\% per-flow, 80.21\% temporal). The largest group, 4,032 flows (2,043 LDAP, 1,842 MSSQL, 71 DNS), is made of two UDP packets of 1,472 bytes sent in 1\,$\mu$s: the largest UDP payload of a 1,500-byte Ethernet frame, the same whatever protocol produced it.
+
+\subsection{How the models are trained and measured (point 2.2)}\label{sec:s2-setup}
+\paragraph{Pipeline and metrics} Both models receive the same 45 columns of Section~\ref{sec:s1}, through the pre-processing pipeline fitted on the training flows only. For each class we measure precision (how often a prediction of that class is right), recall (how many flows of the class are found) and their balance, the F1. The classes are unbalanced (benign 8.7\%, \textit{ddos\_ntp} 1.5\%), so the main score is the macro-F1, the mean F1 with the same weight for every class. The train--test gap measures overfitting; training and prediction times are also measured.
+
+\paragraph{Cross-validation} Per-flow split: 5 stratified folds. Temporal split: the folds must also respect time, but the standard \texttt{TimeSeriesSplit} on all flows fails here, because each validation fold would hold only 2--3 classes, mostly never seen in training (CV macro-F1 0.094). We cut instead each class, sorted by time, into 5 blocks; fold $i$ trains on blocks $1..i$ of every class and validates on block $i+1$ (4 folds, all 12 classes every time).
+
+\paragraph{Selection rule} All combinations of a grid are tried (\texttt{GridSearchCV}). Many differ by less than the variation between folds (standard deviation 0.003--0.019), so among the combinations within 0.005 of the best we keep those with the cheapest value of the setting that drives the cost (Euclidean distance for KNN, fewest trees for the RF) and take the best score among them.
+
+\subsection{K-Nearest Neighbours}\label{sec:s2-knn}
+KNN gives a flow the most common class among its $k$ closest training flows. With the default settings ($k=5$) the test macro-F1 is only 0.574 / 0.571 (per-flow / temporal): most LDAP, MSSQL and SSDP flows are called DNS. The reason is a tie problem: among identical neighbours (all at distance 0) KNN keeps the first $k$ in file order, and the file is sorted by class, so an LDAP test flow gets five DNS neighbours although its group holds 2,043 LDAP and 71 DNS flows. With the training rows shuffled, macro-F1 rises to 0.712 / 0.711; from here on both models use shuffled rows.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{s2_validation}
+\Description{Validation curves of macro-F1 for KNN versus k and for Random Forest versus tree depth, on both splits.}
+\caption{Validation curves: mean macro-F1 on the training folds (dashed) and on the validation folds (solid). The height of the solid line is the quality; the gap between the dashed and the solid line of the same colour is the overfitting.}
+\label{fig:s2-validation}
+\end{figure}
+
+\paragraph{Overfitting, underfitting and tuning} A model overfits when it memorises its training flows and underfits when it is too simple. With $k=1$ each flow is decided by one neighbour: the gap is the largest (0.067 / 0.086, Figure~\ref{fig:s2-validation}, left). $k=5$--21 gives the best validation (0.711 / 0.704); for $k\geq51$ both scores fall, because the vote is spread over too many neighbours. The grid has 16 combinations ($k\in\{3,5,11,21\}$, uniform or distance-weighted votes, Euclidean or Manhattan distance), all within 0.69--0.71 in cross-validation, the size of the variation between folds: the limit is in the data. The rule gives $k=11$ (per-flow) or $k=21$ (temporal), distance weights and Euclidean distance (Manhattan gains at most 0.003 but predicts 4--5 times more slowly): test macro-F1 0.720 / 0.716, close to the CV score. A gap of about 0.06 remains, because with distance weights a training flow votes for itself. Removing \textit{Inbound} costs only 0.001.
+
+\subsection{Random Forest}\label{sec:s2-rf}
+A Random Forest is a group of decision trees, each trained on a random sample of flows and features, that vote together. With the defaults (100 trees, no depth limit) the test macro-F1 is already 0.726 / 0.728, better than the tuned KNN, but the training score is about 0.79: overfitting. The RF has no tie problem: a leaf counts all its flows, so the order of the rows does not matter. A side check confirms a choice of Section~\ref{sec:s1}: with the raw destination port as a number, training accuracy jumps to 0.993 while test macro-F1 falls to 0.710 / 0.712, because the trees memorise random ports.
+
+\paragraph{Overfitting, underfitting and tuning} The depth of the trees controls how detailed they are (Figure~\ref{fig:s2-validation}, right). Depth 2--4 underfits (0.57--0.62 on both sets); depth 10 gives the best validation (0.730 / 0.718); deeper trees keep improving on training but not on validation, so the gap grows up to 0.067 / 0.080, more on the temporal split, where later flows drift. The grid has 36 combinations (50, 100 or 300 trees, maximum depth 10, 20 or none, 1 or 5 flows per leaf, no or balanced class weights), all within 0.006: the forest is not sensitive to its settings, and 300 trees take more than 5 times as long to train as 50 for $+0.0005$. The rule chooses 50 trees on both splits: depth 10, leaf 1, balanced weights on the per-flow split and depth 20, leaf 5, no weights on the temporal one. Test macro-F1 0.729 / 0.731, with the gap down to 0.009 / 0.020. Removing \textit{Inbound} again costs only 0.001: it is not a shortcut.
+
+\subsection{KNN vs Random Forest}\label{sec:s2-compare}
+\begin{table}[t]
+\caption{Final models on the two splits (per flow / temporal). Gap: training minus test macro-F1. Times for the whole training set (fit) and test set (predict); they depend on the machine, their ratios much less.}
+\label{tab:s2-final}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+model & CV macro-F1 & test macro-F1 & gap & test accuracy & fit (s) & predict (s) \\
+\midrule
+KNN, default (shuffled) & -- & 0.712 / 0.711 & 0.022 / 0.018 & 0.708 / 0.693 & 0.2 & 1.2 / 1.5 \\
+KNN, tuned & 0.712 / 0.709 & 0.720 / 0.716 & 0.065 / 0.063 & 0.700 / 0.703 & 0.2 & 1.3 / 1.3 \\
+RF, default & -- & 0.726 / 0.728 & 0.064 / 0.061 & 0.727 / 0.731 & 1.5 & 0.13 \\
+RF, tuned & 0.730 / 0.721 & \textbf{0.729 / 0.731} & 0.009 / 0.020 & 0.730 / 0.734 & 1.0 / 0.8 & 0.15 / 0.09 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The tuned Random Forest is the best model on both splits, in cross-validation as on the test set (Table~\ref{tab:s2-final}), and its test scores are within 0.01 of the CV ones, so the tuning did not fool itself. It overfits much less than KNN. KNN trains faster (0.2\,s against about 1\,s), but it compares every new flow with all the training flows, so the RF predicts 9--14 times faster, and prediction is what a detector does all the time. The chosen model is the \textbf{Random Forest with 50 trees}: higher scores, closer to the ceiling, fewer false alarms and missed attacks (Section~\ref{sec:s2-real}), less overfitting, independent of the row order, with a feature importance for free. KNN remains a useful baseline: two very different models stop at the same 0.72--0.73 macro-F1, which confirms that the limit is in the data.
+
+\subsection{Where the models make mistakes (point 2.3a)}\label{sec:s2-errors}
+27--30\% of the test flows are misclassified (KNN 3,802 / 3,764, RF 3,423 / 3,366), but 92--93\% of the errors stay inside three families of similar attacks: LDAP/MSSQL/SSDP, SYN/TFTP and UDP/UDP-lag (the boxes of Figure~\ref{fig:s2-confusion}). The models almost never confuse benign traffic with attacks, but attacks that look alike. Benign, DNS, NetBIOS, NTP and SNMP have a unique packet size or timing and reach F1 0.90--1.00 with both models. Inside the families the two models fail in different ways: KNN shares identical flows at random among their classes, while the RF gives each group to its most frequent class, the best possible answer (the same rule as the ceiling). The RF therefore gains on LDAP, SSDP and TFTP and loses on MSSQL, the minority of its group, which it almost never predicts (F1 0.19).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{s2_confusion}
+\Description{Two row-normalised confusion matrices and a bar chart of per-class F1 for KNN and Random Forest.}
+\caption{Results per class on the temporal split. Left and centre: confusion matrices of the final models; each row is a true class and shows, in percent, which class was predicted (empty cells: below 0.5\%), so the diagonal is the recall. Right: F1 of each class for the two models, on the same rows. The orange boxes and bands are the three families of similar attacks, where almost all the errors are.}
+\label{fig:s2-confusion}
+\end{figure}
+
+\paragraph{Do the wrong flows look like the class they are given?} Yes. 99.2\% (KNN) and 99.9\% (RF) of the LDAP/MSSQL errors, 95.7\% and 91.6\% of the SYN$\to$TFTP errors and 55.5\% and 57.9\% of the UDP-lag$\to$UDP errors are exact copies of a training flow of the predicted class: these flows cannot be told apart with the available features. The feature importance of the RF explains why: packet size and rate weigh 45\% of the decisions (\textit{Fwd Packet Length Max} 0.146, \textit{Total Length of Fwd Packets} 0.108, \textit{Flow Bytes/s} 0.099, \textit{Max Packet Length} 0.097), followed by what tells TCP from UDP (\textit{Init\_Win\_bytes\_forward} 0.076, \textit{Protocol} 0.045), and inside each family the packets have the same size. \textit{Inbound} ranks only 16th of 39.
+
+\paragraph{When and where the errors happen} The identifiers excluded from the features tell more. The errors are not concentrated at the edges of the attacks on the per-flow split. On the temporal split, the missed attacks (14 for KNN, 9 for the RF) are all at the \emph{end} of their attack and most go from the victim back to the attacker (9 of 14, 7 of 9): near the end of an attack the victim starts answering, a behaviour rarely seen in the earlier flows used for training (\emph{concept drift}). The false alarms are unusual benign flows: broadcasts from 192.168.50.1 to 192.168.50.255 (taken for DNS), multicast routing packets to 224.0.0.5 (taken for SYN) and a few connections with external servers.
+
+\subsection{What matters in a real network (point 2.3b)}\label{sec:s2-real}
+An operator first needs to know \emph{whether} a flow is an attack; which attack matters less, because the mitigation starts anyway. With the 12 classes regrouped into benign and attack (attack $=$ positive, same predictions), a \emph{false positive} (FP) is a false alarm, which wastes the operator's time, may block legitimate users, and in large numbers makes real alarms ignored (alert fatigue); it is measured by the false positive rate $\mathrm{FPR}=\mathrm{FP}/(\mathrm{FP}+\mathrm{TN})$ and by the precision of the attack class, $\mathrm{TP}/(\mathrm{TP}+\mathrm{FP})$. A \emph{false negative} (FN) is a missed attack, for example a subtle one, measured by the detection rate (recall of the attack class), $\mathrm{TP}/(\mathrm{TP}+\mathrm{FN})$.
+
+\begin{table}[t]
+\caption{Final models as benign-vs-attack detectors (per-flow / temporal split; 1,096 benign and about 11,560 attack test flows).}
+\label{tab:s2-detectors}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+model & false alarms & missed attacks & FPR & precision & detection rate & AUC \\
+\midrule
+KNN & 4 / 11 & 8 / 14 & 0.36\% / 1.00\% & 99.97\% / 99.90\% & 99.93\% / 99.88\% & 0.99995 / 0.99887 \\
+RF & 0 / 2 & 3 / 9 & 0\% / 0.18\% & 100\% / 99.98\% & 99.97\% / 99.92\% & 0.99999 / 0.99999 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As detectors both models are almost perfect (Table~\ref{tab:s2-detectors}): 70--73\% accuracy with 12 classes becomes 99.80--99.98\% with two, because almost all the errors confuse two attacks. The errors that matter are a few per thousand flows, and the RF makes 2--4 times fewer of them. Each model can also give a score, $1-P(\text{benign})$, the share of trees (or neighbours) that vote for an attack: the ROC curve shows the trade-off between false alarms and missed attacks for every threshold on this score, and its area (AUC: 1 perfect, 0.5 a coin toss) is at least 0.9989 everywhere and 0.99999 for the RF on both splits. On the temporal split, raising the RF threshold to 0.65 removes both false alarms at the cost of one more missed attack; KNN cannot reach zero false alarms there without missing every attack, because a few drifted benign flows have only attack flows as neighbours.
+
+\subsection{Per-flow vs temporal split (point 2.3c)}\label{sec:s2-splits}
+Against the expectation of Section~\ref{sec:s2-split}, the multiclass scores are almost the same on the two splits (KNN $-0.004$, RF $+0.002$ macro-F1): the attacks repeat the same flows from start to end, so in both splits about 65\% of the test flows have an exact copy in the training set. The temporal split, however, shows what the per-flow split hides: concept drift. Later benign traffic is farther from the training data (median distance 0.024 against 0.014), so false alarms grow (KNN 0.36\%$\to$1.00\%, RF 0$\to$0.18\%), the missed attacks at the end of the attacks grow (8$\to$14 and 3$\to$9), and the KNN AUC drops from 0.99995 to 0.99887. The temporal split is therefore the honest estimate of a detector trained on the past and used on the future, and on it the Random Forest keeps its advantage and suffers less from the drift.

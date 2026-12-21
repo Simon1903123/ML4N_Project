@@ -1,42 +1,27 @@
 \documentclass[acmlarge]{template/acmart}
-
-%%
-%% \BibTeX command to typeset BibTeX logo in the docs
-\AtBeginDocument{%
-  \providecommand\BibTeX{{%
-    Bib\TeX}}}
-
-%% Rights management information.  This information is sent to you
-%% when you complete the rights form.  These commands have SAMPLE
-%% values in them; it is your responsibility as an author to replace
-%% the commands and values with those provided to you when you
-%% complete the rights form.
+\AtBeginDocument{\providecommand\BibTeX{{Bib\TeX}}}
 \setcopyright{acmlicensed}
-\copyrightyear{2018}
-\acmYear{2018}
+\copyrightyear{2026}
+\acmYear{2026}
 \acmDOI{XXXXXXX.XXXXXXX}
-
-%% These commands are for a JOURNAL article.
 \acmJournal{POMACS}
 \acmVolume{37}
 \acmNumber{4}
 \acmArticle{111}
-\acmMonth{8}
-
-%% ------------------------------------------------------------------
-%% Configurazione aggiunta alla struttura a cartelle
-%% ------------------------------------------------------------------
-%% cartella delle immagini: \includegraphics{nome} cerca in images/
+\acmMonth{12}
 \graphicspath{{images/}}
 
-%%
-%% end of the preamble, start of the body of the document source.
-
 \begin{document}
+\input{contents/TitlePage}   % title and authors
+\input{contents/Abstract}    
+\maketitle
 
-\input{contents/TitlePage}
-
-\end{document}
-\endinput
+\input{contents/section1}   
+\input{contents/section2}
+\input{contents/section3}
+\input{contents/section4}
+\input{contents/Conclusions}
 
 \bibliographystyle{template/ACM-Reference-Format}
+\bibliography{references}    % references.bib next to main.tex
+\end{document}
