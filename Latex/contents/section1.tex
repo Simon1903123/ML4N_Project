@@ -1,0 +1,123 @@
+%% =====================================================================
+%% section1.tex -- Introduction + Section 1: data exploration and pre-processing
+%% Figures expected in images/: s1_ecdf_classes.pdf, s1_funnel.pdf,
+%%                              s1_pca.pdf, s1_final_epdf.pdf
+%% =====================================================================
+
+\section*{Introduction}
+A Distributed Denial of Service (DDoS) attack makes a service unusable by flooding it with traffic from many machines. Assuming that different attacks leave different statistical traces in their flows, we build a machine learning pipeline that recognises and characterises them, on a subset of CIC-DDoS2019~\cite{sharafaldin2019} whose flows were extracted with CICFlowMeter-V3 while 25 simulated users generated HTTP, HTTPS, FTP, SSH and e-mail traffic. The report follows the four tasks of the assignment: data exploration and pre-processing (Section~\ref{sec:s1}), supervised classification (Section~\ref{sec:s2}), clustering (Section~\ref{sec:s3}), and cluster explainability with anomaly detection (Section~\ref{sec:s4}). One idea runs through all of them: the identifiers of a flow (addresses, timestamp, ports) describe how the dataset was recorded, not how an attack behaves, so they are never used as features. All models use scikit-learn~\cite{scikit-learn}.
+
+\section{Data exploration and pre-processing}\label{sec:s1}
+This section builds, from a CSV file of labelled network flows, the numeric matrix used by all the models of the project, following the three points of the assignment: investigation of the dataset (point 1.1, Sections~\ref{sec:s1-overview}--\ref{sec:s1-profile}), pre-processing (point 1.2, Sections~\ref{sec:s1-cleaning}--\ref{sec:s1-pca}) and final feature matrix (point 1.3, Section~\ref{sec:s1-final}).
+
+\subsection{Dataset overview}\label{sec:s1-overview}
+A flow is the set of packets exchanged between a source and a destination (IP address and port) with one transport protocol. The file has 64,239 flows $\times$ 87 columns: 7 identifiers, 79 statistics (duration, packet counts and sizes, rates, inter-arrival times or IAT, TCP flags and windows), most of them computed separately for the forward direction (the host that opened the flow) and the backward one (the replies), and the label. The label has 12 values (Table~\ref{tab:s1-classes}): benign, eight reflection/amplification attacks, in which servers send large answers to a victim whose address was spoofed, and three floods sent directly by the attacker. An unnamed index column shows that the file was built from 11 blocks of 6,000 consecutive flows, one per attack capture, each with one attack class and the benign traffic recorded during that capture.
+
+\begin{table}[t]
+\caption{The 12 classes: attack type, number of flows, transport protocol of most of its flows, time of its first flow and time span from its first to its last flow (1 December 2018). Attacks are listed in the order they were recorded; benign flows, although spread over 4\,h, are concentrated in the \textit{ddos\_ntp} window.}
+\label{tab:s1-classes}
+\footnotesize
+\begin{tabular}{llrlrr}
+\toprule
+class & type & flows & transport & first flow & time span \\
+\midrule
+benign & -- & 5,658 & TCP 61\% / UDP 38\% & 09:17:12 & 4\,h 13\,min \\
+ddos\_ntp & reflection & 986 & TCP & 09:17:11 & 22\,min \\
+ddos\_dns & reflection & 5,369 & UDP & 10:51:39 & 4\,min \\
+ddos\_ldap & reflection & 5,928 & UDP & 11:22:40 & 1.7\,s \\
+ddos\_mssql & reflection & 5,911 & UDP & 11:32:32 & 1.8\,s \\
+ddos\_netbios & reflection & 5,830 & UDP & 11:47:08 & 0.8\,s \\
+ddos\_snmp & reflection & 5,984 & UDP & 12:00:13 & 0.8\,s \\
+ddos\_ssdp & reflection & 5,970 & UDP & 12:23:13 & 0.7\,s \\
+ddos\_udp & flood & 5,876 & UDP & 12:36:57 & 0.8\,s \\
+ddos\_udp\_lag & flood & 5,986 & UDP & 13:04:45 & 0.7\,s \\
+ddos\_syn & flood & 5,480 & TCP & 13:30:30 & 0.6\,s \\
+ddos\_tftp & reflection & 5,261 & TCP & 13:34:27 & 0.6\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Structure and quality} There are no missing or infinite values. Twelve columns are constant and six are exact copies of another one. No row is duplicated on all 87 columns, but 971 duplicates appear once the identifiers are removed. The distributions are extremely skewed (median duration 2\,$\mu$s, longest 120\,s, rates up to $2.9\cdot10^{9}$\,B/s), so classes are compared through medians and IQRs.
+
+\paragraph{Classes, time and addresses} \textit{ddos\_ntp} has only 986 flows (1.5\%), because most of its block is benign traffic, and benign flows are 8.8\% of the dataset: a classifier answering always ``attack'' would reach 91\% accuracy, so the next sections use per-class metrics and macro-F1. Every attack occupies its own time window: apart from \textit{ddos\_ntp} (22\,min) and \textit{ddos\_dns} (4\,min), each lasts less than 2 seconds, and 88\% of the benign flows come from the NTP capture. Two addresses, 172.16.0.5 (attacker) and 192.168.50.1 (victim), appear in 90.3\% of the flows; every attack class involves at most two addresses per side, benign traffic 215 sources and 244 destinations. \textit{ddos\_ntp} and \textit{ddos\_tftp} are TCP and never use port 123 or 69: their label tells which capture a flow comes from, not what it contains. Timestamp and IP addresses therefore identify the class almost perfectly, but they describe the experiment, not the attacks: they are excluded from the features and kept only for the temporal split and the error analysis of Section~\ref{sec:s2}.
+
+\subsection{Traffic and class characterization}\label{sec:s1-profile}
+\paragraph{Ports} Through the IANA ranges (well-known $<1{,}024$, registered, dynamic $\geq 49{,}152$), every attack except \textit{ddos\_ntp} hits destination ports with the shares of a port drawn at random (72--74\% registered, 24--27\% dynamic), while 81\% of the benign flows go to a well-known service port. Reflections are sent from a few fixed low source ports (900 for 94\% of \textit{ddos\_ldap}), but never from the port of their own service: ports reflect the attack tools, not the protocol.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{s1_ecdf_classes}
+\Description{Two ECDF panels, one curve per class, for flow duration and mean packet length on log scales.}
+\caption{ECDF per class of the two most separating features (value $+1$, log scale). Vertical jumps are values fixed by the attack tools; curves that coincide are classes the feature cannot separate.}
+\label{fig:s1-ecdf}
+\end{figure}
+
+\paragraph{The profile of each class} 67\% of the attack flows last less than 10\,$\mu$s and 94\% never get a reply, against 9\% and 13\% of the benign flows. The ECDFs of Figure~\ref{fig:s1-ecdf} show the two most separating features. In \textit{Flow Duration}, LDAP, MSSQL, NetBIOS, SNMP and SSDP flows last 1--2\,$\mu$s, benign and DNS flows tens of milliseconds. In \textit{Packet Length Mean}, every attack jumps at the size fixed by its tool: 229\,B SNMP, ${\sim}370$\,B UDP and UDP-lag, 440\,B DNS, 483\,B NetBIOS, 1,472\,B LDAP, MSSQL and SSDP, while SYN and TFTP carry no payload. Only benign and NTP flows usually get replies, and reflections reach $10^{8}$--$10^{9}$\,B/s against ${\sim}10^{4}$ for benign traffic. Six classes have IQR $=0$ in the number of forward packets and six in the packet size, the signature of tool-generated traffic. Even the TCP flags do not follow their meaning: SYN is set in only 38 flows, none of them \textit{ddos\_syn}, which has ACK in every flow, exactly like \textit{ddos\_tftp}.
+
+\paragraph{Answers to point 1.1} \emph{Can benign traffic be told apart from the attacks?} Yes: benign flows last milliseconds, usually get a reply, carry small packets at ${\sim}10^{4}$\,B/s and go to service ports, while most attacks are microsecond bursts without replies, at $10^{8}$--$10^{9}$\,B/s, towards random ports. The exception is \textit{ddos\_ntp}, which behaves like benign traffic (replies, HTTP requests, ports 80 and 22). \emph{Which attacks overlap?} DNS, SNMP and NetBIOS are recognised by their packet size, SYN against the UDP classes. Three groups overlap: LDAP/MSSQL/SSDP (1,472\,B packets in 1--2\,$\mu$s), SYN/TFTP (TCP without payload, same flag and window) and UDP/UDP-lag (same size and durations). After the cleaning these pairs even share identical flows (Table~\ref{tab:s1-ambiguous}): they are the pairs the classifiers of Section~\ref{sec:s2} will confuse.
+
+\subsection{Data quality, column selection and cleaning}\label{sec:s1-cleaning}
+\paragraph{Data quality} (i) \textit{Fwd Header Length} and \textit{min\_seg\_size\_forward} hold impossible negative values in 23,587 flows (36.7\%), all UDP and all attacks but one. Dropping these rows would delete \textit{ddos\_udp} and \textit{ddos\_udp\_lag}; keeping the columns would give the models a shortcut (``negative $\Rightarrow$ attack'' has 99.996\% precision): the two columns are dropped, and correlations are computed on valid rows only, since invalid values hide redundancies. (ii) In \textit{Init\_Win\_bytes\_forward/backward}, $-1$ (76\% and 90\% of the flows) is not an error but means ``no TCP window'': it is kept and encoded.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.7\textwidth]{s1_funnel}
+\Description{Funnel diagram of the pre-processing steps, from 87 to 40 columns, then cleaning of the rows, encoding and PCA.}
+\caption{The pre-processing of Section~\ref{sec:s1}, from the raw file ($64{,}239\times87$) to the feature matrix ($63{,}268\times45$). Block widths are proportional to the number of columns; orange numbers are the columns (or rows) removed or added at each step.}
+\label{fig:s1-funnel}
+\end{figure}
+
+\paragraph{Column selection} The 87 columns go through a five-step funnel (Figure~\ref{fig:s1-funnel}), each removal recorded with its reason (47 in total). In the redundancy step the 43 pairs with $|r|>0.95$ chain into 10 families, and in each family one column is kept: the whole flow before a single direction, a basic quantity before a derived one, a central value before extremes, and the feature most useful for DDoS (e.g.\ \textit{Fwd Packet Length Max}, the signature of amplification); the highest correlation left is 0.949. The review removes \textit{Source Port} (random or fixed by the tool, it would be memorised like an IP) and keeps \textit{Inbound}, set in 19\% of the benign flows against 95--100\% of every attack but NTP: it derives from the addresses, but the direction of a flow is genuine information, so it is kept behind a switch to test the models with and without it.
+
+\paragraph{Cleaning and ambiguous flows} The cleaning turns \textit{SimillarHTTP} (0 or the URL of an HTTP request) into 0/1 and removes the 971 duplicate rows, which could fall both in training and test: 63,268 rows, 39 features and the label remain. 1,032 flows (1.6\%) are still \emph{ambiguous}: identical features, different class (Table~\ref{tab:s1-ambiguous}), so no model can classify all of them correctly. These identical flows are the thread of the whole project: they bound the accuracy of Section~\ref{sec:s2}, the purity of the clusters of Section~\ref{sec:s3} and the families of Section~\ref{sec:s4}.
+
+\begin{table}[t]
+\caption{Classes that share identical flows after the cleaning: groups of flows with the same features but different labels (1,032 flows in total).}
+\label{tab:s1-ambiguous}
+\small
+\begin{tabular}{lrl}
+\toprule
+classes & groups & why the flows coincide \\
+\midrule
+ddos\_ldap + ddos\_mssql & 219 & two UDP packets of 1,472\,B in 1\,$\mu$s \\
+ddos\_syn + ddos\_tftp & 101 & TCP without payload, ACK flag, window of 5,840\,B \\
+ddos\_ldap + ddos\_ssdp & 65 & 1,472\,B packets in 1--2\,$\mu$s \\
+ddos\_mssql + ddos\_ssdp & 57 & 1,472\,B packets in 1--2\,$\mu$s \\
+ddos\_udp + ddos\_udp\_lag & 23 & UDP packets of about 370\,B \\
+10 other combinations & 50 & mostly DNS or NetBIOS with the 1,472\,B group \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Correlation, encoding and scaling}\label{sec:s1-scaling}
+\paragraph{Pearson and Spearman} On the 37 numeric features left, Pearson (linear relation on the values) finds no pair above 0.95, Spearman (any monotone relation, on the ranks) 21: eleven genuine redundancies (a flow of $n$ packets lasts about $n-1$ inter-arrival times, so for \textit{Flow Duration} and \textit{Flow Packets/s} Spearman is $-1.00$ while Pearson is only $-0.26$) and ten artefacts of the zeros (both features are 0 in 87--95\% of the flows, and all those zeros share the same rank). No further column is removed: the artefacts carry different information, and the redundancies do not hurt trees, while PCA merges them for distance-based models.
+
+\paragraph{Encoding} \textit{Protocol} is one-hot encoded, because its codes (6, 17, 0) are names, not quantities. \textit{Destination Port} is replaced by its IANA range and one-hot encoded, keeping the signal (service or random port) without memorising port numbers. Each \textit{Init\_Win\_bytes} column becomes a 0/1 indicator for $-1$ plus the window size with $-1\to0$; the label is encoded as 0--11.
+
+\paragraph{Log transform and scaling} The continuous features are heavy-tailed: $\log(1+x)$ turns ratios into differences, and the median skewness of the 31 continuous features drops from 13.2 to 4.2. The columns still have different ranges (about 3 for \textit{Down/Up Ratio}, 22 for \textit{Flow Bytes/s}), so models based on distances (KNN, k-means, PCA) would weight a column more only because of its unit. StandardScaler gives every column mean 0 and standard deviation 1; its weakness, extreme values, is removed by the logarithm. RobustScaler divides by the IQR, which is 0 in 21 of the 31 continuous columns, and min-max would let one extreme flow squeeze all the others close to 0. Trees are invariant to scaling, but one matrix serves every model. All the steps form one scikit-learn \texttt{Pipeline} with the model, fitted on the training set only and refitted on every cross-validation fold, so that no statistic of the test flows leaks into the training.
+
+\subsection{PCA}\label{sec:s1-pca}
+PCA, applied after scaling, finds new axes, each a weighted sum of the features, that keep as much as possible of the differences between flows: 8 components keep 90\% of the variance and 11 keep 95\% (Figure~\ref{fig:s1-pca}). The loadings give the axes a meaning: PC1 (38\%) weighs backward packets, duration and IATs against the packet rate, from short high-rate bursts to long conversations with replies; PC2 (15\%) grows with packet size and volume and decreases with the TCP window, from empty TCP flows to large payloads. On these axes benign, DNS, UDP and the SYN/TFTP/NTP group take distinct places, while the UDP reflections and UDP-lag collapse into one corner, with LDAP and MSSQL at the same median. PCA is not used for the tree-based classifiers, which need the original features to explain their errors, but for clustering (Section~\ref{sec:s3}), where redundant dimensions distort distances.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{s1_pca}
+\Description{Explained variance per principal component and scatter plot of all flows on the first two components.}
+\caption{PCA of the feature matrix: explained variance (left) and all the flows on PC1--PC2 with each class at its median (right). A class far to the right has long flows with replies, a class at the top has large packets.}
+\label{fig:s1-pca}
+\end{figure}
+
+\subsection{Final feature matrix (point 1.3)}\label{sec:s1-final}
+\paragraph{Size and composition} The models receive $n=63{,}268$ flows $\times$ $d=45$ columns: 31 continuous features after log and scaling, 6 one-hot columns (3 protocols, 3 port ranges) and 8 binary ones. The 39 features describe duration and timing (9), activity and idle times (6), volume (4), packet size (7), rates (3), TCP flags and windows (6), protocol and port range (2), HTTP content and direction (2).
+
+\paragraph{Most informative features} The mutual information with the class ranks packet size, volume and rate first: \textit{Flow Bytes/s}, \textit{Max Packet Length}, \textit{Total Length of Fwd Packets} and \textit{Fwd Packet Length Max} reach 1.66--1.71 nats out of a maximum of 2.44, because each abused service produces packets of its own size; \textit{Inbound} and the port range score only 0.21.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{s1_final_epdf}
+\Description{Five histograms comparing benign and attack flows on scaled features.}
+\caption{EPDF of five features of the final matrix, benign flows (black) against all the attack flows (orange). Each histogram has area 1, so groups of different size can be compared; where the two shapes do not overlap, the feature separates benign traffic from the attacks.}
+\label{fig:s1-epdf}
+\end{figure}
+
+\paragraph{Distributions and residual correlation} After log and scaling (Figure~\ref{fig:s1-epdf}), attacks pile up at the shortest durations, at ``no backward packets'' and at the largest sizes and rates, benign flows in the middle of each range. Only \textit{Total Fwd Packets} does not separate them: typical benign and attack flows both contain one or two forward packets. The distributions have several peaks, one per class or kind of benign flow, so no single threshold separates everything and the models must combine features. On the final matrix Pearson finds 22 pairs above 0.95 out of 990: the log made the curved relations almost linear, and the encoding adds two by construction (complementary protocol columns, window indicator $=$ ``not TCP''). The matrix is kept as it is: trees are not affected, and PCA merges the correlated columns.
